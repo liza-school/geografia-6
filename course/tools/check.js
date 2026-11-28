@@ -185,7 +185,8 @@ function connect(url) {
   for (const lesson of lessonData.filter((item) => NEW_PARAGRAPHS.includes(item.id))) {
     await go("#/l/" + lesson.id);
     const questions = lesson.blocks.filter((b) => ["quiz", "multi", "order", "input"].includes(b.type));
-    const expectedQuestions = lesson.id === "p08" ? 11 : 8;
+    const QUESTION_COUNTS = { p08: 11, p18: 10, p19: 10, p20: 10, p21: 10 };
+    const expectedQuestions = QUESTION_COUNTS[lesson.id] || 8;
     expect("у " + lesson.id + " рівно " + expectedQuestions + " завдань з унікальними id",
       questions.length === expectedQuestions && new Set(questions.map((b) => b.id)).size === expectedQuestions,
       "завдань: " + questions.length);
