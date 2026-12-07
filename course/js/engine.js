@@ -229,7 +229,7 @@ const COURSE = (function () {
         [...options.children].forEach((child, index) => {
           child.classList.remove("picked");
           if (picked.has(index)) child.classList.add(right.has(index) ? "right" : "wrong");
-          else if (!ok && right.has(index)) child.classList.add("right");
+          else if (!ok && !b.wrong && right.has(index)) child.classList.add("right");
         });
         if (ok) {
           verdict.className = "verdict ok";
@@ -238,7 +238,7 @@ const COURSE = (function () {
           markDone(ctx.key);
         } else {
           verdict.className = "verdict no";
-          verdict.textContent = "Ще ні. Зеленим підсвічено правильні варіанти — прочитай і спробуй ще раз.";
+          verdict.textContent = b.wrong || "Ще ні. Зеленим підсвічено правильні варіанти — прочитай і спробуй ще раз.";
           picked.clear();
         }
       });
@@ -273,7 +273,7 @@ const COURSE = (function () {
               chip.classList.add("wrong");
               setTimeout(() => chip.classList.remove("wrong"), 600);
               verdict.className = "verdict no";
-              verdict.textContent = "Не цей — спершу те, що сталося раніше.";
+              verdict.textContent = b.wrong || "Не цей — спершу те, що сталося раніше.";
               return;
             }
             chip.classList.add("used");
@@ -337,7 +337,7 @@ const COURSE = (function () {
           verdict.className = "verdict no";
           verdict.textContent =
             tries === 1
-              ? "Ще ні. Подумай і спробуй знову."
+              ? b.wrong || "Ще ні. Подумай і спробуй знову."
               : "Не те. Підказка: " + (b.hint || "перечитай параграф вище.");
         }
       });

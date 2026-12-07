@@ -11,8 +11,9 @@ const os = require("os");
 const path = require("path");
 const vm = require("vm");
 
-const PARAGRAPHS = Array.from({ length: 21 }, (_, i) => "p" + String(i + 1).padStart(2, "0"));
+const PARAGRAPHS = Array.from({ length: 25 }, (_, i) => "p" + String(i + 1).padStart(2, "0"));
 const NEW_PARAGRAPHS = PARAGRAPHS.slice(6);
+const STORY_PARAGRAPHS = PARAGRAPHS.slice(21);
 const lessonData = [];
 // Node vm читає чинний формат COURSE.addLesson без змін рушія.
 for (const id of PARAGRAPHS) {
@@ -118,7 +119,7 @@ function connect(url) {
     evaluate("(async () => { location.hash = '" + hash + "'; await new Promise(r => setTimeout(r, 300)); return document.querySelectorAll('.block').length; })()");
 
   const cards = await evaluate("document.querySelectorAll('.card').length");
-  expect("головна намалювалась", cards === 22, "карток: " + cards);
+  expect("головна намалювалась", cards === PARAGRAPHS.length + 1, "карток: " + cards);
 
   for (const id of [...PARAGRAPHS, "test"]) {
     const blocks = await go("#/l/" + id);
@@ -181,11 +182,11 @@ function connect(url) {
     expect("малюнки в " + id + " відкриваються", total > 0 && total === loaded, imgs);
   }
 
-  // Перевіряємо завдання § 7–12 через DOM-контроли та ключі прогресу рушія.
+  // Перевіряємо завдання § 7–25 через DOM-контроли та ключі прогресу.
   for (const lesson of lessonData.filter((item) => NEW_PARAGRAPHS.includes(item.id))) {
     await go("#/l/" + lesson.id);
     const questions = lesson.blocks.filter((b) => ["quiz", "multi", "order", "input"].includes(b.type));
-    const QUESTION_COUNTS = { p08: 11, p18: 10, p19: 10, p20: 10, p21: 10 };
+    const QUESTION_COUNTS = { p08: 11, p18: 10, p19: 10, p20: 10, p21: 10, p22: 10, p23: 10, p24: 10, p25: 10 };
     const expectedQuestions = QUESTION_COUNTS[lesson.id] || 8;
     expect("у " + lesson.id + " рівно " + expectedQuestions + " завдань з унікальними id",
       questions.length === expectedQuestions && new Set(questions.map((b) => b.id)).size === expectedQuestions,
@@ -193,6 +194,31 @@ function connect(url) {
     expect("у " + lesson.id + " є всі чотири типи завдань",
       new Set(questions.map((b) => b.type)).size === 4);
     for (const [index, question] of questions.entries()) {
+      if (STORY_PARAGRAPHS.includes(lesson.id)) {
+        const feedback = await evaluate(`(() => {
+          const q = ${JSON.stringify(question)};
+          const b = document.querySelectorAll('.block.quiz,.block.multi,.block.order,.block.input')[${index}];
+          const options = [...b.querySelectorAll('.option')];
+          if (q.type === 'quiz') options.find((_, i) => i !== q.answer).click();
+          if (q.type === 'multi') {
+            options.find((_, i) => !q.answers.includes(i)).click();
+            b.querySelector('.btn').click();
+          }
+          if (q.type === 'input') {
+            b.querySelector('.answer-input').value = 'помилкова відповідь';
+            b.querySelector('.btn').click();
+          }
+          if (q.type === 'order') {
+            [...b.querySelectorAll('.chip')].find(c => c.textContent === q.items[1]).click();
+          }
+          const message = b.querySelector('.verdict');
+          const key = ${JSON.stringify(lesson.id + ":" + question.id)};
+          const stored = JSON.parse(localStorage.getItem('geo6.v1') || '{"done":{}}');
+          return Boolean(q.wrong && message.classList.contains('no') && message.textContent.includes(q.wrong)
+            && !stored.done[key] && !b.querySelector('.right'));
+        })()`);
+        expect(lesson.id + "/" + question.id + " показує підказку й чекає на нову спробу", feedback);
+      }
       const verdict = await evaluate(
         "(async () => { const q = " + JSON.stringify(question) + ";" +
         " const b = document.querySelectorAll('.block.quiz,.block.multi,.block.order,.block.input')[" + index + "];" +
@@ -200,9 +226,14 @@ function connect(url) {
         " if (q.type === 'multi') { for (const answer of q.answers) b.querySelectorAll('.option')[answer].click(); b.querySelector('.btn').click(); }" +
         " if (q.type === 'input') { b.querySelector('.answer-input').value = q.accept[0]; b.querySelector('.btn').click(); }" +
         " if (q.type === 'order') { for (const item of q.items) { [...b.querySelectorAll('.chip')].find(c => c.textContent.startsWith(item)).click(); } }" +
-        " await new Promise(r => setTimeout(r, 50)); return b.querySelector('.verdict').className + '|' + b.querySelector('.done-mark').textContent; })()"
+        " await new Promise(r => setTimeout(r, 50)); const message = b.querySelector('.verdict');" +
+        " return { state: message.className + '|' + b.querySelector('.done-mark').textContent," +
+        " explained: Boolean(q.explain && message.textContent.includes(q.explain)) }; })()"
       );
-      expect(lesson.id + "/" + question.id + " зараховує правильну відповідь", verdict === "verdict ok|✓", verdict);
+      expect(lesson.id + "/" + question.id + " зараховує правильну відповідь", verdict.state === "verdict ok|✓", verdict.state);
+      if (STORY_PARAGRAPHS.includes(lesson.id)) {
+        expect(lesson.id + "/" + question.id + " показує пояснення", verdict.explained);
+      }
     }
     const completed = await evaluate("JSON.parse(localStorage.getItem('geo6.v1')).done");
     expect("усі відповіді " + lesson.id + " збережені в прогресі",
